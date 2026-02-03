@@ -7,7 +7,7 @@ async function fetchPets() {
             .select('*')
             .in('status', ['foster', 'adoptable'])
             .order('name');
-        
+
         if (error) throw error;
         return data || [];
     } catch (error) {
@@ -23,7 +23,7 @@ async function fetchPetVaccines(petId) {
             .select('*')
             .eq('pet_id', petId)
             .order('date_given', { ascending: false });
-        
+
         if (error) throw error;
         return data || [];
     } catch (error) {
@@ -39,7 +39,7 @@ async function fetchFacilities() {
             .select('*')
             .eq('active', true)
             .order('name');
-        
+
         if (error) throw error;
         return data || [];
     } catch (error) {
@@ -48,12 +48,75 @@ async function fetchFacilities() {
     }
 }
 
+async function fetchFosterContact(petId) {
+    try {
+        const { data, error } = await supabaseClient
+            .from('fosters')
+            .select('*')
+            .eq('pet_id', petId)
+            .limit(1)
+            .maybeSingle();
+
+        if (error) throw error;
+        return data;
+    } catch (error) {
+        console.warn('Could not fetch foster contact for pet', petId, error);
+        return null;
+    }
+}
+
+async function fetchAllFosters() {
+    try {
+        const { data, error } = await supabaseClient
+            .from('fosters')
+            .select('*');
+
+        if (error) throw error;
+        return data || [];
+    } catch (error) {
+        console.warn('Fosters table may not exist:', error);
+        return [];
+    }
+}
+
+async function fetchAppointments() {
+    try {
+        const { data, error } = await supabaseClient
+            .from('batch_appointments')
+            .select('*')
+            .gte('appointment_date', new Date().toISOString().split('T')[0])
+            .order('appointment_date', { ascending: true });
+
+        if (error) throw error;
+        return data || [];
+    } catch (error) {
+        console.warn('Could not fetch appointments:', error);
+        return [];
+    }
+}
+
+async function fetchAllAppointments() {
+    try {
+        const { data, error } = await supabaseClient
+            .from('batch_appointments')
+            .select('*')
+            .order('appointment_date', { ascending: false })
+            .limit(50);
+
+        if (error) throw error;
+        return data || [];
+    } catch (error) {
+        console.warn('Could not fetch appointments:', error);
+        return [];
+    }
+}
+
 async function saveBatchAppointment(appointmentData) {
     try {
         const { data, error} = await supabaseClient
             .from('batch_appointments')
             .insert(appointmentData);
-        
+
         if (error) throw error;
         return data;
     } catch (error) {
@@ -66,7 +129,7 @@ function getProceduresList(species, sex) {
     if (species === 'dog') {
         return [
             'Exam',
-            'Rabies – 1 Year',
+            'Rabies \u2013 1 Year',
             'DAPP',
             'Lepto',
             'Fecal Antigen Test',
@@ -79,7 +142,7 @@ function getProceduresList(species, sex) {
     } else {
         return [
             'Exam',
-            'Rabies – 1 Year',
+            'Rabies \u2013 1 Year',
             'FVRCP',
             'FELV/FIV/HW Test',
             'Fecal Antigen Test',
