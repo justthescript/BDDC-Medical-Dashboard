@@ -9,14 +9,50 @@ let selectedPetsData = [];
 document.addEventListener('DOMContentLoaded', async function() {
     // Set today's date as default
     document.getElementById('appointment-date').valueAsDate = new Date();
-    
+
+    // Check if Supabase is configured
+    if (!isSupabaseConfigured()) {
+        showConfigWarning();
+        setupEventListeners();
+        return;
+    }
+
     // Load data
     await loadFacilities();
     await loadPets();
-    
+
     // Set up event listeners
     setupEventListeners();
 });
+
+// Check if Supabase credentials have been set
+function isSupabaseConfigured() {
+    return CONFIG.SUPABASE_URL &&
+           CONFIG.SUPABASE_KEY &&
+           CONFIG.SUPABASE_URL !== 'YOUR_SUPABASE_URL_HERE' &&
+           CONFIG.SUPABASE_KEY !== 'YOUR_SUPABASE_ANON_KEY_HERE';
+}
+
+// Show configuration warning in the UI
+function showConfigWarning() {
+    const container = document.getElementById('pet-cards-container');
+    container.innerHTML = `
+        <div class="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-6 text-center">
+            <p class="text-xl font-bold text-yellow-800 mb-2">Supabase Not Configured</p>
+            <p class="text-yellow-700 mb-4">
+                The database credentials have not been set. Open <code class="bg-yellow-100 px-2 py-1 rounded">index.html</code>
+                and replace the placeholder values in the <code class="bg-yellow-100 px-2 py-1 rounded">CONFIG</code> object with your
+                Supabase project URL and anon key.
+            </p>
+            <p class="text-sm text-yellow-600">
+                Find these values in your Supabase dashboard under <strong>Settings &rarr; API</strong>.
+            </p>
+        </div>
+    `;
+
+    const facilitySelect = document.getElementById('facility-select');
+    facilitySelect.innerHTML = '<option value="">-- Configure Supabase first --</option>';
+}
 
 // Load facilities
 async function loadFacilities() {
@@ -25,7 +61,20 @@ async function loadFacilities() {
         populateFacilityDropdown();
     } catch (error) {
         console.error('Error loading facilities:', error);
-        alert('Error loading facilities. Please refresh the page.');
+        const select = document.getElementById('facility-select');
+        select.innerHTML = '<option value="">-- Failed to load facilities --</option>';
+
+        const container = document.getElementById('pet-cards-container');
+        const existing = container.querySelector('.facility-error');
+        if (!existing) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'facility-error bg-red-50 border border-red-300 rounded-lg p-4 mb-4';
+            errorDiv.innerHTML = `
+                <p class="font-semibold text-red-800">Failed to load facilities</p>
+                <p class="text-sm text-red-700 mt-1">${error.message || 'Check that your Supabase credentials are correct and the <strong>facilities</strong> table exists with an <strong>active</strong> column.'}</p>
+            `;
+            container.prepend(errorDiv);
+        }
     }
 }
 
@@ -60,7 +109,13 @@ async function loadPets() {
         updateOverdueCount();
     } catch (error) {
         console.error('Error loading pets:', error);
-        alert('Error loading pets. Please refresh the page.');
+        const container = document.getElementById('pet-cards-container');
+        container.innerHTML = `
+            <div class="bg-red-50 border border-red-300 rounded-lg p-4 text-center">
+                <p class="font-semibold text-red-800">Failed to load pets</p>
+                <p class="text-sm text-red-700 mt-1">${error.message || 'Check your database connection and try refreshing.'}</p>
+            </div>
+        `;
     }
 }
 
