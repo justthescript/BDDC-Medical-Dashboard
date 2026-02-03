@@ -3,185 +3,338 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BDDC Medical Tracker - Batch Appointments</title>
-    
+    <title>BDDC Medical Tracker</title>
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
+
     <!-- Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    
+
     <!-- jsPDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    
-    <style>
-        @media print {
-            body * {
-                visibility: hidden;
-            }
-            .printable, .printable * {
-                visibility: visible;
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
             }
         }
+    </script>
+
+    <style>
+        @media print {
+            body * { visibility: hidden; }
+            .printable, .printable * { visibility: visible; }
+        }
+        .tab-active {
+            border-bottom: 3px solid #2563eb;
+            color: #1e40af;
+            font-weight: 700;
+        }
+        .urgency-pulse {
+            animation: urgency-glow 2s ease-in-out infinite alternate;
+        }
+        @keyframes urgency-glow {
+            from { box-shadow: 0 0 5px rgba(239, 68, 68, 0.3); }
+            to { box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); }
+        }
+        #pet-cards-container { scroll-behavior: smooth; }
+        .toast {
+            animation: slide-in 0.3s ease-out, fade-out 0.3s ease-in 2.7s forwards;
+        }
+        @keyframes slide-in {
+            from { transform: translateY(-1rem); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fade-out {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
     </style>
-    
+
     <script>
         // ===================================================================
-        // CONFIGURATION - UPDATE THESE VALUES
+        // CONFIGURATION
         // ===================================================================
         const CONFIG = {
-            SUPABASE_URL: 'YOUR_SUPABASE_URL_HERE',
-            SUPABASE_KEY: 'YOUR_SUPABASE_ANON_KEY_HERE',
+            SUPABASE_URL: 'https://cefipyumtiyjdmlmcrqp.supabase.co',
+            SUPABASE_KEY: 'sb_publishable_Ao32sABDiZd_mXcPCNU6aw_b2kTBKj3',
             EMAIL_API_URL: 'YOUR_CLOUDFLARE_WORKER_URL_HERE',
             ORGANIZATION_NAME: 'Big Dogs Don\'t Cry',
             ORGANIZATION_EMAIL: 'medical@bigdogsdontcry.org'
         };
-        
+
         // Initialize Supabase client
         const { createClient } = supabase;
         const supabaseClient = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
     </script>
 </head>
-<body class="bg-gray-50">
+<body class="bg-gray-100 min-h-screen">
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[60] space-y-2"></div>
+
     <!-- Header -->
-    <header class="bg-blue-600 text-white p-4 shadow-lg">
-        <div class="container mx-auto flex justify-between items-center">
-            <div class="flex items-center space-x-4">
-                <h1 class="text-2xl font-bold">🐾 BDDC Medical Tracker - Batch Appointments</h1>
+    <header class="bg-gradient-to-r from-blue-700 to-blue-500 text-white shadow-lg sticky top-0 z-40">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <span class="text-3xl">&#x1F43E;</span>
+                    <div>
+                        <h1 class="text-xl font-bold leading-tight">BDDC Medical Tracker</h1>
+                        <p class="text-blue-100 text-xs">Big Dogs Don't Cry Foster Rescue</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div id="connection-status" class="flex items-center space-x-1 text-xs bg-blue-800 px-3 py-1 rounded-full">
+                        <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" id="status-dot"></span>
+                        <span id="status-text">Connecting...</span>
+                    </div>
+                    <div class="text-right text-xs text-blue-100">
+                        <p>Medical Director</p>
+                        <p id="last-refresh">--</p>
+                    </div>
+                </div>
             </div>
-            <div class="text-sm">
-                <span>Medical Coordinator</span>
-            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="container mx-auto px-4">
+            <nav class="flex space-x-1 -mb-px" id="main-nav">
+                <button onclick="switchTab('dashboard')" class="tab-btn tab-active px-4 py-2 text-sm bg-transparent border-b-3 transition-all" data-tab="dashboard">
+                    Dashboard
+                </button>
+                <button onclick="switchTab('batch')" class="tab-btn px-4 py-2 text-sm bg-transparent border-b-3 text-blue-200 hover:text-white transition-all" data-tab="batch">
+                    New Batch Appointment
+                </button>
+                <button onclick="switchTab('appointments')" class="tab-btn px-4 py-2 text-sm bg-transparent border-b-3 text-blue-200 hover:text-white transition-all" data-tab="appointments">
+                    Upcoming Appointments
+                </button>
+            </nav>
         </div>
     </header>
 
     <!-- Main Content -->
-    <main class="container mx-auto p-6 max-w-7xl">
-        <!-- Summary Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <div class="bg-white p-4 rounded-lg shadow">
-                <p class="text-sm text-gray-600">Total Pets</p>
-                <p class="text-3xl font-bold text-blue-600" id="total-pets">0</p>
+    <main class="container mx-auto p-4 max-w-7xl">
+
+        <!-- ==================== DASHBOARD TAB ==================== -->
+        <div id="tab-dashboard" class="tab-content">
+
+            <!-- Quick Stats Row -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+                <div class="bg-white p-3 rounded-lg shadow-sm border-l-4 border-blue-500">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Total Pets</p>
+                    <p class="text-2xl font-bold text-blue-600" id="total-pets">0</p>
+                </div>
+                <div class="bg-white p-3 rounded-lg shadow-sm border-l-4 border-red-500 cursor-pointer hover:bg-red-50 transition" onclick="filterByUrgency('overdue')">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Overdue</p>
+                    <p class="text-2xl font-bold text-red-600" id="overdue-count">0</p>
+                    <p class="text-xs text-gray-400">Click to view</p>
+                </div>
+                <div class="bg-white p-3 rounded-lg shadow-sm border-l-4 border-yellow-500 cursor-pointer hover:bg-yellow-50 transition" onclick="filterByUrgency('due_soon')">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Due Soon</p>
+                    <p class="text-2xl font-bold text-yellow-600" id="due-soon-count">0</p>
+                    <p class="text-xs text-gray-400">Click to view</p>
+                </div>
+                <div class="bg-white p-3 rounded-lg shadow-sm border-l-4 border-green-500">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Up to Date</p>
+                    <p class="text-2xl font-bold text-green-600" id="current-count">0</p>
+                </div>
+                <div class="bg-white p-3 rounded-lg shadow-sm border-l-4 border-purple-500">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide">Appointments</p>
+                    <p class="text-2xl font-bold text-purple-600" id="upcoming-appt-count">0</p>
+                    <p class="text-xs text-gray-400">Scheduled</p>
+                </div>
             </div>
-            <div class="bg-white p-4 rounded-lg shadow">
-                <p class="text-sm text-gray-600">Selected for Appointment</p>
-                <p class="text-3xl font-bold text-green-600" id="selected-pets">0</p>
+
+            <!-- Needs Attention Panel -->
+            <div id="attention-panel" class="bg-white rounded-lg shadow-sm mb-4 overflow-hidden">
+                <div class="bg-red-50 border-b border-red-100 px-4 py-3 flex justify-between items-center">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-red-500 text-lg">&#x26A0;&#xFE0F;</span>
+                        <h2 class="font-bold text-red-800">Needs Attention</h2>
+                        <span class="bg-red-200 text-red-800 text-xs font-bold px-2 py-0.5 rounded-full" id="attention-badge">0</span>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="text-xs text-gray-500">Sorted by urgency</span>
+                        <button onclick="switchTab('batch')" class="text-xs bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 transition">
+                            Schedule These Now
+                        </button>
+                    </div>
+                </div>
+                <div id="attention-list" class="divide-y divide-gray-100 max-h-64 overflow-y-auto">
+                    <div class="p-8 text-center text-gray-400">Loading...</div>
+                </div>
             </div>
-            <div class="bg-white p-4 rounded-lg shadow">
-                <p class="text-sm text-gray-600">Total Procedures</p>
-                <p class="text-3xl font-bold text-purple-600" id="total-procedures">0</p>
-            </div>
-            <div class="bg-white p-4 rounded-lg shadow">
-                <p class="text-sm text-gray-600">Overdue Items</p>
-                <p class="text-3xl font-bold text-red-600" id="overdue-count">0</p>
+
+            <!-- All Pets with Search -->
+            <div class="bg-white rounded-lg shadow-sm">
+                <div class="px-4 py-3 border-b flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <h2 class="font-bold text-gray-800">All Foster Pets</h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Search -->
+                        <div class="relative">
+                            <input
+                                type="text"
+                                id="pet-search"
+                                placeholder="Search by name or breed..."
+                                class="pl-8 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent w-56"
+                                oninput="filterPets()"
+                            >
+                            <svg class="absolute left-2.5 top-2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        </div>
+                        <!-- Filters -->
+                        <select id="species-filter" class="text-sm border border-gray-300 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-blue-500" onchange="filterPets()">
+                            <option value="">All Species</option>
+                            <option value="dog">Dogs</option>
+                            <option value="cat">Cats</option>
+                        </select>
+                        <select id="status-filter" class="text-sm border border-gray-300 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-blue-500" onchange="filterPets()">
+                            <option value="">All Statuses</option>
+                            <option value="overdue">Overdue Only</option>
+                            <option value="due_soon">Due Soon</option>
+                            <option value="current">Up to Date</option>
+                        </select>
+                        <button onclick="loadPets()" class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg transition" title="Refresh pet list">
+                            Refresh
+                        </button>
+                    </div>
+                </div>
+                <div id="dashboard-pet-list" class="divide-y divide-gray-100 max-h-[32rem] overflow-y-auto">
+                    <div class="p-8 text-center">
+                        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-2"></div>
+                        <p class="text-gray-400 text-sm">Loading pets...</p>
+                    </div>
+                </div>
+                <div class="px-4 py-2 bg-gray-50 border-t text-xs text-gray-500 flex justify-between">
+                    <span id="filter-count">Showing 0 pets</span>
+                    <span>Tip: Click a pet row to expand details</span>
+                </div>
             </div>
         </div>
 
-        <!-- Batch Processor -->
-        <div class="bg-white rounded-lg shadow-lg p-6">
-            <h2 class="text-2xl font-bold text-gray-800 mb-6">Create Batch Appointment</h2>
-
-            <!-- Step 1: Select Facility and Date -->
-            <div class="mb-8 p-4 bg-blue-50 rounded-lg">
-                <h3 class="text-lg font-semibold text-gray-800 mb-4">📋 Step 1: Select Facility & Date</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-700 mb-2">
-                            Veterinary Facility *
-                        </label>
-                        <select id="facility-select" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
-                            <option value="">-- Select Facility --</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold text-gray-700 mb-2">
-                            Appointment Date *
-                        </label>
-                        <input 
-                            type="date" 
-                            id="appointment-date" 
-                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                        >
-                    </div>
+        <!-- ==================== BATCH APPOINTMENT TAB ==================== -->
+        <div id="tab-batch" class="tab-content hidden">
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 flex items-start space-x-3">
+                <span class="text-blue-500 text-xl mt-0.5">&#x1F4A1;</span>
+                <div class="text-sm text-blue-800">
+                    <p class="font-semibold mb-1">How to create a batch appointment:</p>
+                    <ol class="list-decimal ml-4 space-y-0.5 text-blue-700">
+                        <li>Pick the vet facility and appointment date below</li>
+                        <li>Check the pets you want to include (overdue items are pre-checked)</li>
+                        <li>Review the summary, then click "Generate Forms" to download a combined PDF</li>
+                    </ol>
                 </div>
             </div>
 
-            <!-- Step 2: Select Pets and Procedures -->
-            <div class="mb-8">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-semibold text-gray-800">🐕 Step 2: Select Pets & Procedures</h3>
-                    <div class="space-x-2">
-                        <button 
-                            onclick="selectAllPets()" 
-                            class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm"
-                        >
-                            Select All Pets
-                        </button>
-                        <button 
-                            onclick="deselectAllPets()" 
-                            class="px-4 py-2 bg-gray-300 text-gray-700 rounded hover:bg-gray-400 text-sm"
-                        >
-                            Deselect All
-                        </button>
-                        <button 
-                            onclick="loadPets()" 
-                            class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 text-sm"
-                        >
-                            🔄 Refresh
-                        </button>
+            <div class="bg-white rounded-lg shadow-sm p-5">
+                <!-- Step 1: Facility & Date -->
+                <div class="mb-6 p-4 bg-blue-50 rounded-lg">
+                    <h3 class="text-base font-semibold text-gray-800 mb-3">Step 1: Select Facility & Date</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Veterinary Facility <span class="text-red-500">*</span></label>
+                            <select id="facility-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm">
+                                <option value="">-- Select Facility --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Appointment Date <span class="text-red-500">*</span></label>
+                            <input
+                                type="date"
+                                id="appointment-date"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm"
+                            >
+                        </div>
                     </div>
                 </div>
 
-                <!-- Pet Cards Container -->
-                <div id="pet-cards-container" class="space-y-4 max-h-96 overflow-y-auto">
-                    <div class="text-center py-12">
-                        <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500 mx-auto mb-4"></div>
-                        <p class="text-gray-600">Loading pets...</p>
+                <!-- Step 2: Select Pets & Procedures -->
+                <div class="mb-6">
+                    <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
+                        <h3 class="text-base font-semibold text-gray-800">Step 2: Select Pets & Procedures</h3>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="selectOverduePets()" class="px-3 py-1.5 bg-red-100 text-red-700 rounded hover:bg-red-200 text-xs font-medium transition" title="Select only pets that have overdue items">
+                                Select Overdue Pets
+                            </button>
+                            <button onclick="selectAllPets()" class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 text-xs font-medium transition">
+                                Select All
+                            </button>
+                            <button onclick="deselectAllPets()" class="px-3 py-1.5 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 text-xs font-medium transition">
+                                Deselect All
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="pet-cards-container" class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+                        <div class="text-center py-8">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-2"></div>
+                            <p class="text-gray-400 text-sm">Loading pets...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Review & Process -->
+                <div class="bg-green-50 border border-green-200 p-5 rounded-lg">
+                    <h3 class="text-base font-semibold text-gray-800 mb-3">Step 3: Review & Process</h3>
+
+                    <div class="grid grid-cols-3 gap-3 mb-4">
+                        <div class="bg-white p-3 rounded shadow-sm text-center">
+                            <p class="text-xs text-gray-500">Selected Pets</p>
+                            <p class="text-xl font-bold text-gray-800" id="review-pets">0</p>
+                        </div>
+                        <div class="bg-white p-3 rounded shadow-sm text-center">
+                            <p class="text-xs text-gray-500">Total Procedures</p>
+                            <p class="text-xl font-bold text-gray-800" id="review-procedures">0</p>
+                        </div>
+                        <div class="bg-white p-3 rounded shadow-sm text-center">
+                            <p class="text-xs text-gray-500">Forms to Generate</p>
+                            <p class="text-xl font-bold text-gray-800" id="review-forms">0</p>
+                        </div>
+                    </div>
+
+                    <!-- kept for backwards compat with app.js -->
+                    <div class="hidden"><span id="selected-pets">0</span><span id="total-procedures">0</span></div>
+
+                    <div id="review-list" class="mb-4 max-h-40 overflow-y-auto bg-white rounded p-3 text-sm">
+                        <p class="text-gray-400 text-center py-3">No pets selected yet</p>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button
+                            id="process-button"
+                            onclick="processBatchAppointment()"
+                            class="flex-1 px-5 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors text-sm"
+                            disabled
+                        >
+                            Generate All Forms & Send Email
+                        </button>
+                        <button onclick="resetForm()" class="px-5 py-2.5 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm transition">
+                            Reset
+                        </button>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Step 3: Review and Process -->
-            <div class="bg-green-50 p-6 rounded-lg">
-                <h3 class="text-lg font-semibold text-gray-800 mb-4">✅ Step 3: Review & Process</h3>
-                
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <div class="bg-white p-4 rounded shadow">
-                        <p class="text-sm text-gray-600">Selected Pets</p>
-                        <p class="text-2xl font-bold text-gray-800" id="review-pets">0</p>
-                    </div>
-                    <div class="bg-white p-4 rounded shadow">
-                        <p class="text-sm text-gray-600">Total Procedures</p>
-                        <p class="text-2xl font-bold text-gray-800" id="review-procedures">0</p>
-                    </div>
-                    <div class="bg-white p-4 rounded shadow">
-                        <p class="text-sm text-gray-600">Forms to Generate</p>
-                        <p class="text-2xl font-bold text-gray-800" id="review-forms">0</p>
-                    </div>
-                </div>
-
-                <!-- Preview List -->
-                <div id="review-list" class="mb-6 max-h-48 overflow-y-auto bg-white rounded p-4">
-                    <p class="text-gray-500 text-center py-4">No pets selected</p>
-                </div>
-
-                <!-- Action Buttons -->
-                <div class="flex space-x-4">
-                    <button 
-                        id="process-button"
-                        onclick="processBatchAppointment()" 
-                        class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-                        disabled
-                    >
-                        📋 Generate All Forms & Send Email
+        <!-- ==================== APPOINTMENTS TAB ==================== -->
+        <div id="tab-appointments" class="tab-content hidden">
+            <div class="bg-white rounded-lg shadow-sm">
+                <div class="px-4 py-3 border-b flex justify-between items-center">
+                    <h2 class="font-bold text-gray-800">Upcoming Appointments</h2>
+                    <button onclick="loadAppointments()" class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg transition">
+                        Refresh
                     </button>
-                    
-                    <button 
-                        onclick="resetForm()" 
-                        class="px-6 py-3 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400"
-                    >
-                        Reset
-                    </button>
+                </div>
+                <div id="appointments-list" class="divide-y divide-gray-100">
+                    <div class="p-8 text-center text-gray-400 text-sm">Loading appointments...</div>
+                </div>
+                <div class="px-4 py-3 bg-gray-50 border-t text-xs text-gray-500">
+                    Tip: Appointments are saved automatically when you process a batch. You can also view past appointments by scrolling down.
                 </div>
             </div>
         </div>
@@ -191,60 +344,49 @@
     <div id="processing-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
         <div class="bg-white rounded-lg p-8 max-w-md w-full mx-4">
             <div class="text-center">
-                <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-500 mx-auto mb-4"></div>
-                <h3 class="text-xl font-bold text-gray-800 mb-2">Processing Batch Appointment</h3>
-                <p class="text-gray-600 mb-4" id="processing-status">Generating PDFs...</p>
-                <div class="w-full bg-gray-200 rounded-full h-2.5">
-                    <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500 mx-auto mb-4"></div>
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Processing Batch</h3>
+                <p class="text-gray-600 mb-4 text-sm" id="processing-status">Generating PDFs...</p>
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div id="progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
                 </div>
-                <p class="text-sm text-gray-500 mt-2" id="progress-text">0%</p>
+                <p class="text-xs text-gray-400 mt-2" id="progress-text">0%</p>
             </div>
         </div>
     </div>
 
     <!-- Success Modal -->
     <div id="success-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-8 max-w-md w-full mx-4">
-            <div class="text-center">
-                <div class="text-6xl mb-4">✅</div>
-                <h3 class="text-xl font-bold text-gray-800 mb-2">Success!</h3>
-                <p class="text-gray-600 mb-4" id="success-message"></p>
-                <button 
-                    onclick="closeSuccessModal()" 
-                    class="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
-                >
-                    Done
-                </button>
+        <div class="bg-white rounded-lg p-8 max-w-md w-full mx-4 text-center">
+            <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
             </div>
+            <h3 class="text-lg font-bold text-gray-800 mb-2">Success!</h3>
+            <p class="text-gray-600 mb-4 text-sm" id="success-message"></p>
+            <button onclick="closeSuccessModal()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm transition">
+                Done
+            </button>
         </div>
     </div>
 
     <!-- Error Modal -->
     <div id="error-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-8 max-w-md w-full mx-4">
-            <div class="text-center">
-                <div class="text-6xl mb-4">❌</div>
-                <h3 class="text-xl font-bold text-gray-800 mb-2">Error</h3>
-                <p class="text-gray-600 mb-4" id="error-message"></p>
-                <button 
-                    onclick="closeErrorModal()" 
-                    class="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600"
-                >
-                    Close
-                </button>
+        <div class="bg-white rounded-lg p-8 max-w-md w-full mx-4 text-center">
+            <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
             </div>
+            <h3 class="text-lg font-bold text-gray-800 mb-2">Error</h3>
+            <p class="text-gray-600 mb-4 text-sm" id="error-message"></p>
+            <button onclick="closeErrorModal()" class="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm transition">
+                Close
+            </button>
         </div>
     </div>
 
-    <script>
-        // Include all the JavaScript from the previous files inline
-    </script>
-    
     <!-- Include external JavaScript files -->
     <script src="js/supabase-client.js"></script>
     <script src="js/pdf-generator.js"></script>
     <script src="js/batch-processor.js"></script>
     <script src="js/app.js"></script>
-    
 </body>
 </html>
